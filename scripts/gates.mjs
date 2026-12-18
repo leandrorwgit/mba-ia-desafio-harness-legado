@@ -65,7 +65,7 @@ function importRule(id, dirs, predicate) {
 run('G1', [nodeBin('node_modules/typescript/bin/tsc'), '-p', 'api/tsconfig.json', '--noEmit'])
 run('G1', [nodeBin('node_modules/typescript/bin/tsc'), '-p', 'web/tsconfig.json', '--noEmit'])
 run('G2', [nodeBin('node_modules/eslint/bin/eslint.js'), 'api/src', 'web/src', '--max-warnings=0'])
-run('G3', [nodeBin('api/node_modules/vitest/vitest.mjs'), 'run'], { cwd: path.join(root, 'api') })
+run('G3', [nodeBin('node_modules/vitest/vitest.mjs'), 'run'], { cwd: path.join(root, 'api') })
 importRule('G4', ['api/src/http'], (file, specifier) => specifier === '@prisma/client' || resolvesInside(file, specifier, apiOptions, path.join(root, 'api/src/repositories')))
 rule('G5', ['api/src'], (s, f) => !f.includes(`${path.sep}config${path.sep}`) && /\bprocess\s*\.\s*env\b/.test(s))
 rule('G5', ['web/src'], (s, f) => !f.includes(`${path.sep}config${path.sep}`) && /\bimport\s*\.\s*meta\s*\.\s*env\b/.test(s))

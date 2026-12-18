@@ -2,14 +2,17 @@
   "name": "balcao-harness",
   "private": true,
   "type": "module",
-  "workspaces": ["api", "web"],
+  "workspaces": [
+    "api",
+    "web"
+  ],
   "scripts": {
     "gates": "node scripts/gates.mjs",
     "gates:types": "tsc -p api/tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
     "gates:lint": "eslint api/src web/src",
     "dev:up": "node scripts/dev.mjs start",
     "dev:down": "node scripts/dev.mjs stop",
-    "prepare": "node scripts/install-hooks.mjs"
+    "prepare": "node scripts/prepare.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
@@ -21,5 +24,11 @@
     "madge": "^8.0.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.48.0"
+  },
+  "allowScripts": {
+    "@prisma/client@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "prisma@6.19.3": true,
+    "esbuild@0.28.2": true
   }
 }

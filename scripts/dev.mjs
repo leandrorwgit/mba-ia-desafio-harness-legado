@@ -12,7 +12,7 @@ const id = `balcao-${createHash('sha256').update(root).digest('hex').slice(0, 10
 const bin = (name) => path.join(root, 'node_modules', '.bin', `${name}${process.platform === 'win32' ? '.cmd' : ''}`)
 
 function command(cmd, args, options = {}) {
-  const result = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', env: process.env, shell: process.platform === 'win32', ...options })
+  const result = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', env: process.env, shell: process.platform === 'win32' && cmd !== process.execPath, ...options })
   if (result.status !== 0) throw new Error(`Comando falhou: ${cmd} ${args.join(' ')}`)
 }
 
