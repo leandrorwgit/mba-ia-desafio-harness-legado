@@ -23,7 +23,7 @@ const nodeBin = (...parts) => path.join(root, ...parts)
 function sourceFiles(dir) {
   if (!existsSync(dir)) return []
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => entry.isDirectory()
-    ? sourceFiles(path.join(dir, entry.name))
+    ? ['node_modules', 'dist', '.balcao'].includes(entry.name) ? [] : sourceFiles(path.join(dir, entry.name))
     : /\.(ts|tsx|js|jsx)$/.test(entry.name) ? [path.join(dir, entry.name)] : [])
 }
 
@@ -75,7 +75,7 @@ const webConfigPath = path.join(root, 'web/tsconfig.json')
 const webConfig = ts.readConfigFile(webConfigPath, ts.sys.readFile)
 const webOptions = ts.parseJsonConfigFileContent(webConfig.config, ts.sys, path.dirname(webConfigPath)).options
 const apiRoot = path.join(root, 'api')
-importRule('G8', ['web/src'], (file, specifier) => resolvesInside(file, specifier, webOptions, apiRoot))
+importRule('G8', ['web'], (file, specifier) => resolvesInside(file, specifier, webOptions, apiRoot))
 for (const [dir, tsConfig] of [['api/src', 'api/tsconfig.json'], ['web/src', 'web/tsconfig.json']]) {
   try {
     const graph = await madge(path.join(root, dir), { fileExtensions: ['ts', 'tsx'], tsConfig: path.join(root, tsConfig) })
