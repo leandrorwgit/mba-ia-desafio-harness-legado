@@ -1,0 +1,25 @@
+{
+  "name": "balcao-harness",
+  "private": true,
+  "type": "module",
+  "workspaces": ["api", "web"],
+  "scripts": {
+    "gates": "node scripts/gates.mjs",
+    "gates:types": "tsc -p api/tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
+    "gates:lint": "eslint api/src web/src",
+    "dev:up": "node scripts/dev.mjs start",
+    "dev:down": "node scripts/dev.mjs stop",
+    "prepare": "node scripts/install-hooks.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "eslint-import-resolver-typescript": "^4.4.4",
+    "eslint-plugin-import": "^2.32.0",
+    "globals": "^16.5.0",
+    "knip": "^5.72.0",
+    "madge": "^8.0.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.48.0"
+  }
+}
