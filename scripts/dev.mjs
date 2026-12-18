@@ -58,10 +58,18 @@ function printState(state) {
   console.log(`Logs:      ${state.logDir}`)
 }
 
+async function responds(url) {
+  try { return (await fetch(url)).ok } catch { return false }
+}
+
+async function servicesRespond(state) {
+  return await responds(`http://127.0.0.1:${state.apiPort}/api/health`) && await responds(`http://127.0.0.1:${state.webPort}`)
+}
+
 async function start() {
   mkdirSync(stateDir, { recursive: true })
   const prior = loadState()
-  if (prior && Object.values(prior.pids ?? {}).length === 3 && Object.values(prior.pids).every(alive)) {
+  if (prior && Object.values(prior.pids ?? {}).length === 3 && Object.values(prior.pids).every(alive) && await servicesRespond(prior)) {
     command(bin('prisma'), ['migrate', 'deploy', '--schema', 'api/prisma/schema.prisma'], { env: { ...process.env, DATABASE_URL: prior.databaseUrl } })
     command(bin('tsx'), ['api/prisma/seed.ts'], { env: { ...process.env, DATABASE_URL: prior.databaseUrl } })
     printState(prior)
@@ -113,12 +121,9 @@ async function start() {
   writeFileSync(stateFile, JSON.stringify(state, null, 2))
   command(process.execPath, ['scripts/install-hooks.mjs'])
   const isAlive = () => Object.values(state.pids).every(alive)
-  const responds = async (url) => {
-    try { return (await fetch(url)).ok } catch { return false }
-  }
   let healthy = false
   for (let attempt = 0; attempt < 40; attempt++) {
-    if (isAlive() && await responds(`http://127.0.0.1:${apiPort}/api/health`) && await responds(`http://127.0.0.1:${webPort}`)) { healthy = true; break }
+    if (isAlive() && await servicesRespond(state)) { healthy = true; break }
     await new Promise((resolve) => setTimeout(resolve, 1000))
   }
   printState(state)

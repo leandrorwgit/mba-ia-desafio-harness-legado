@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+npx tsc -p api/tsconfig.json --noEmit
+npx tsc -p web/tsconfig.json --noEmit
+npx eslint api/src web/src --max-warnings=0
