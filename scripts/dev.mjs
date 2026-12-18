@@ -67,6 +67,10 @@ async function servicesRespond(state) {
 }
 
 async function start() {
+  if (!existsSync(bin('prisma'))) {
+    const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+    command(npm, ['ci'])
+  }
   mkdirSync(stateDir, { recursive: true })
   const prior = loadState()
   if (prior && Object.values(prior.pids ?? {}).length === 3 && Object.values(prior.pids).every(alive) && await servicesRespond(prior)) {

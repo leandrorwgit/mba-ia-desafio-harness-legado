@@ -1,99 +1,82 @@
 # Balcão
 
-Central de chamados. Clientes abrem chamados, uma IA faz a triagem (categoria e prioridade) em segundo plano, atendentes assumem, respondem e resolvem, e o admin acompanha as estatísticas.
+Central de chamados com API Express/Prisma, worker de triagem e front React/Vite.
 
-- `api/`: API em Express + Prisma e o worker de triagem.
-- `web/`: front em React + Vite.
-- `blackbox/`: testes caixa-preta da API.
+## Como rodar
 
-## Pré-requisitos
-
-- Node.js 22 ou superior
-- Docker com `docker compose`
-
-## Como subir
-
-Siga os passos na ordem. Cada parte roda em um terminal separado.
-
-**1.** Na raiz do projeto, suba o banco (Postgres 16 na porta 5432, banco `balcao`, usuário e senha `balcao`):
+Pré-requisitos: Node.js LTS (22 ou superior), npm, Git e Docker com Docker Compose v2. Na raiz do clone, rode:
 
 ```bash
-docker compose up -d
+npm run dev:up
 ```
 
-**2.** Instale as dependências da API e crie o `.env`:
+Se as dependências ainda não estiverem instaladas, o comando executa `npm ci` primeiro. Ele inicia um PostgreSQL 16 isolado, aplica migrations, carrega a seed e inicia API, worker e front. Repetir o comando mantém os processos existentes, reaplica migrations e executa a seed idempotente.
+
+A saída informa o endereço da API, o endereço do front, o nome e a porta do banco daquela cópia, a pasta de anexos e a pasta de logs. Para parar somente essa cópia:
 
 ```bash
-cd api && npm install && cp .env.example .env
+npm run dev:down
 ```
 
-**3.** Ainda dentro de `api/`, rode as migrations e a seed:
+Os dados de execução ficam em `.balcao/`, ignorada pelo Git. O nome do projeto Docker deriva do caminho do checkout; portas livres são escolhidas para Postgres, API e Vite. Cada cópia tem volume, banco, anexos, processos e configuração `VITE_API_URL` próprios. O worker é um processo separado. Worktrees diferentes podem subir em paralelo.
 
-```bash
-npx prisma migrate deploy && npm run seed
-```
-
-**4.** Ainda dentro de `api/`, suba a API (porta 4000):
-
-```bash
-npm run dev
-```
-
-**5.** Em outro terminal, a partir da raiz, suba o worker de triagem:
-
-```bash
-cd api && npm run worker
-```
-
-**6.** Em outro terminal, a partir da raiz, suba o front (porta 5173):
-
-```bash
-cd web && npm install && npm run dev
-```
-
-Abra http://localhost:5173.
+A IA usa `AI_MODE=fake` por padrão e não precisa de chave. O banco do ambiente local é iniciado pelo Compose gerado em `.balcao/compose.yaml`; `docker-compose.yml` permanece como configuração original do projeto.
 
 ## Contas da seed
 
 | Papel | E-mail | Senha |
 |---|---|---|
-| admin | `admin@balcao.dev` | `Admin@123` |
-| atendente | `agente@balcao.dev` | `Agente@123` |
-| cliente | `cliente@balcao.dev` | `Cliente@123` |
+| Admin | `admin@balcao.dev` | `Admin@123` |
+| Atendente | `agente@balcao.dev` | `Agente@123` |
+| Cliente | `cliente@balcao.dev` | `Cliente@123` |
 
-## IA
+## Gates
 
-Por padrão a API usa o modo fake (`AI_MODE=fake` no `.env`), que classifica os chamados por palavras-chave e não precisa de chave nenhuma. Para usar a OpenAI, coloque `AI_MODE=openai` e preencha `OPENAI_API_KEY`.
+Rode todas as verificações com:
+
+```bash
+npm run gates
+```
+
+O comando executa todas as regras mesmo quando alguma falha. No final, imprime uma linha por violação (`ID arquivo`) e retorna código diferente de zero se houver falhas.
+
+| Regra | Verificação |
+|---|---|
+| G1 | TypeScript `tsc --noEmit` na API e no front. |
+| G2 | ESLint em todos os arquivos de `api/src/` e `web/src/`, sem warnings, variáveis/imports sem uso ou `any` explícito. |
+| G3 | Vitest somente para `api/src/**/*.test.ts`; não exige banco. |
+| G4 | Análise de imports TypeScript: HTTP não importa Prisma nem repositórios. |
+| G5 | Scanner de fonte: `process.env` e `import.meta.env` ficam em `config/`. |
+| G6 | Análise de imports TypeScript: serviços não dependem de Express, Multer ou HTTP. Inclui imports de tipo. |
+| G7 | Scanner de imports: `openai` só aparece em `api/src/integrations/`. |
+| G8 | Resolução de módulos TypeScript: `web/` não importa `api/`, inclusive por alias e imports de tipo. |
+| G9 | Madge verifica ciclos em `api/src/` e `web/src/`. |
+| G10 | Knip encontra arquivos, exports e dependências sem uso. |
+| P1 | Componentes do front usam o transporte compartilhado em `web/src/api/`; chamadas `fetch` fora dele são barradas. |
+| P2 | Caminho de anexos é configurável; o literal legado `/tmp/balcao/uploads` não pode aparecer fora de `api/src/config/`. |
+
+P1 protege autenticação e URL base centralizadas. Para exercitar a violação versionada, rode `cp examples/gates/P1-direct-fetch.ts.example web/src/violacao-rede.ts`, depois `npm run gates`; remova o arquivo com `rm web/src/violacao-rede.ts`.
+
+P2 protege o isolamento de anexos entre checkouts. Para exercitar a violação versionada, rode `cp examples/gates/P2-fixed-upload-path.ts.example api/src/services/violacao-upload.ts`, depois `npm run gates`; remova o arquivo com `rm api/src/services/violacao-upload.ts`.
+
+O hook `.githooks/pre-commit` roda os dois checks de tipo e o ESLint antes de cada commit. `npm ci` e `npm run dev:up` instalam e configuram o hook para o worktree atual. Para testar os gates contra os exemplos do desafio: `bash kit-gates/verificar.sh . "npm run gates"`.
+
+## Decisões de arquitetura
+
+- Cada worktree recebe um projeto Docker, volume Postgres, banco lógico, porta, segredo local e pasta `UPLOAD_DIR` próprios. A URL da API é injetada no Vite daquela cópia; derrubar uma cópia usa somente o estado dela.
+- A seed usa `upsert` para contas e só cria os chamados de demonstração ausentes.
+- As rotas dependem de serviços injetados pelo composition root em `api/src/container.ts`. Serviços usam interfaces de repositório e domínio; não conhecem Express. Configuração de ambiente fica em `api/src/config/` e `web/src/config/`; OpenAI fica na integração.
+- A API HTTP e seus contratos foram mantidos. A suíte caixa-preta continua sendo a referência de comportamento.
+- `AGENTS.md` é o índice curto para agentes; `CLAUDE.md` aponta para ele. Decisões de cada erro e a mudança que o previne estão em [docs/incidentes.md](docs/incidentes.md).
 
 ## Testes
 
-**Unitários**, dentro de `api/` (não precisam de banco):
+Os gates executam os testes unitários da API sem banco. A suíte caixa-preta original exige a API e o worker no ar:
 
 ```bash
-npm test
+cd blackbox
+npm ci
+API_URL=http://localhost:<porta-da-api> npm test
 ```
 
-**Integração**, dentro de `api/`. Eles usam um banco separado, `balcao_test`, que precisa ser criado e migrado na mão antes da primeira vez. Com o banco do passo 1 no ar, a partir da raiz:
-
-```bash
-docker compose exec db psql -U balcao -c "CREATE DATABASE balcao_test"
-cd api
-DATABASE_URL=postgresql://balcao:balcao@localhost:5432/balcao_test npx prisma migrate deploy
-npm run test:integration
-```
-
-**Caixa-preta**, com a API e o worker no ar (passos 4 e 5), a partir da raiz:
-
-```bash
-cd blackbox && npm install && npm test
-```
-
-## Problemas comuns
-
-- **Porta 4000 ocupada**: tem outra API rodando. Descubra o processo com `lsof -i :4000` e mate com `kill -9 <pid>`.
-- **Porta 5173 ocupada**: o Vite não troca de porta sozinho. Mate o processo que está nela, do mesmo jeito.
-- **Porta 5432 ocupada**: provavelmente tem um Postgres instalado na máquina. Pare ele (`sudo service postgresql stop`) antes do passo 1.
-- **A seed falha com "Unique constraint failed"**: a seed já rodou nesse banco. Para começar do zero, rode `docker compose down -v` e volte ao passo 1.
-- **Chamado fica "Em triagem" para sempre**: o worker não está rodando. Veja o passo 5.
-- **Erro de CORS no navegador**: abra o front em `http://localhost:5173`, e não em `127.0.0.1`.
-- **Os anexos sumiram**: eles ficam em `/tmp/balcao/uploads`, que é apagado quando a máquina reinicia.
+Para executar a suíte de integração é necessário um banco Postgres migrado e `DATABASE_URL_TEST` configurada; ela não faz parte do comando de gates.
