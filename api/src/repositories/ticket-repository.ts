@@ -1,5 +1,17 @@
 import { prisma } from './prisma'
 import { Ticket, TicketStatus } from '../domain/ticket'
+import type { Prisma } from '@prisma/client'
+
+const ticketWithDetails = {
+  include: {
+    replies: {
+      orderBy: { createdAt: 'asc' },
+      include: { author: { select: { id: true, name: true, role: true } } },
+    },
+    attachments: { orderBy: { createdAt: 'asc' } },
+  },
+} satisfies Prisma.TicketDefaultArgs
+type TicketWithDetails = Prisma.TicketGetPayload<typeof ticketWithDetails>
 
 export type TicketFilter = {
   customerId?: string
@@ -11,12 +23,12 @@ export type TicketUpdate = Partial<Pick<Ticket, 'status' | 'assigneeId' | 'categ
 export interface TicketRepository {
   create(data: { title: string; description: string; customerId: string }): Promise<Ticket>
   findById(id: string): Promise<Ticket | null>
-  findByIdWithDetails(id: string): Promise<any | null>
+  findByIdWithDetails(id: string): Promise<TicketWithDetails | null>
   list(filter: TicketFilter, page: number, pageSize: number): Promise<{ items: Ticket[]; total: number }>
   update(id: string, data: TicketUpdate): Promise<Ticket>
 }
 
-export class PrismaTicketRepository implements TicketRepository {
+class PrismaTicketRepository implements TicketRepository {
   create(data: { title: string; description: string; customerId: string }) {
     return prisma.ticket.create({ data })
   }
@@ -26,20 +38,11 @@ export class PrismaTicketRepository implements TicketRepository {
   }
 
   findByIdWithDetails(id: string) {
-    return prisma.ticket.findUnique({
-      where: { id },
-      include: {
-        replies: {
-          orderBy: { createdAt: 'asc' },
-          include: { author: { select: { id: true, name: true, role: true } } },
-        },
-        attachments: { orderBy: { createdAt: 'asc' } },
-      },
-    })
+    return prisma.ticket.findUnique({ where: { id }, ...ticketWithDetails })
   }
 
   async list(filter: TicketFilter, page: number, pageSize: number) {
-    const where: any = {}
+    const where: Prisma.TicketWhereInput = {}
     if (filter.customerId) where.customerId = filter.customerId
     if (filter.status) where.status = filter.status
     const [items, total] = await Promise.all([

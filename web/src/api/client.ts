@@ -1,6 +1,6 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000'
+import { webEnv } from '../config/env'
 
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
@@ -10,17 +10,13 @@ export class ApiError extends Error {
   }
 }
 
-export function getToken() {
+function getToken() {
   return localStorage.getItem('token')
 }
 
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const headers: Record<string, string> = { ...(options.headers as Record<string, string>) }
   const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
-  if (options.body && !(options.body instanceof FormData)) headers['Content-Type'] = 'application/json'
-
-  const res = await fetch(`${API_URL}/api${path}`, { ...options, headers })
+  const res = await apiRequest(path, options)
   const text = await res.text()
   const data = text ? JSON.parse(text) : null
 
@@ -32,4 +28,12 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     throw new ApiError(res.status, data?.error || 'error', data?.message || 'Erro inesperado')
   }
   return data as T
+}
+
+export function apiRequest(path: string, options: RequestInit = {}) {
+  const headers = new Headers(options.headers)
+  const token = getToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
+  return fetch(`${webEnv.apiUrl}/api${path}`, { ...options, headers })
 }

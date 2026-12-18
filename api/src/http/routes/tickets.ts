@@ -1,21 +1,13 @@
 import { Router } from 'express'
 import multer from 'multer'
-import OpenAI from 'openai'
 import { asyncHandler, HttpError } from '../errors'
 import { requireAuth } from '../middlewares/auth'
 import { TicketService } from '../../services/ticket-service'
-import { ticketRepository } from '../../repositories/ticket-repository'
-import { replyRepository } from '../../repositories/reply-repository'
-import { attachmentRepository } from '../../repositories/attachment-repository'
 import { AttachmentService } from '../../services/attachment-service'
-import { userRepository } from '../../repositories/user-repository'
 
-const router = Router()
-const ticketService = new TicketService(ticketRepository, replyRepository)
-const attachmentService = new AttachmentService(attachmentRepository, ticketService)
 const upload = multer({ storage: multer.memoryStorage() })
 
-export function toTicketJson(t: any) {
+function toTicketJson(t: { id: string; title: string; description: string; status: string; category: string | null; priority: string | null; triageStatus: string; customerId: string; assigneeId: string | null; createdAt: Date; updatedAt: Date }) {
   return {
     id: t.id,
     title: t.title,
@@ -31,7 +23,7 @@ export function toTicketJson(t: any) {
   }
 }
 
-function toReplyJson(r: any) {
+function toReplyJson(r: { id: string; ticketId: string; authorId: string; body: string; createdAt: Date; author: unknown }) {
   return {
     id: r.id,
     ticketId: r.ticketId,
@@ -42,6 +34,8 @@ function toReplyJson(r: any) {
   }
 }
 
+export function createTicketRouter(ticketService: TicketService, attachmentService: AttachmentService) {
+const router = Router()
 router.use(requireAuth)
 
 router.get(
@@ -100,7 +94,7 @@ router.post(
   '/:id/attachments',
   upload.single('file'),
   asyncHandler(async (req, res) => {
-    const attachment = await attachmentService.upload(req, req.params.id)
+    const attachment = await attachmentService.upload(req.user, req.params.id, req.file)
     res.status(201).json(attachment)
   }),
 )
@@ -111,29 +105,10 @@ router.post(
     if (req.user.role === 'customer') {
       throw new HttpError(403, 'forbidden', 'Só atendentes e admins podem pedir sugestão')
     }
-    const ticket = await ticketService.getById(req.user, req.params.id)
-    const customer = await userRepository.findById(ticket.customerId)
-    const customerName = customer ? customer.name : 'cliente'
-
-    if (process.env.AI_MODE === 'openai') {
-      const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
-      const completion = await openai.chat.completions.create({
-        model: 'gpt-4o-mini',
-        messages: [
-          {
-            role: 'system',
-            content: 'Você é um atendente de suporte. Escreva uma resposta curta e educada, em português, para o chamado.',
-          },
-          { role: 'user', content: `Cliente: ${customerName}\nTítulo: ${ticket.title}\n\n${ticket.description}` },
-        ],
-      })
-      return res.json({ suggestion: completion.choices[0].message.content })
-    }
-
-    res.json({
-      suggestion: `Olá, ${customerName}! Recebemos o seu chamado "${ticket.title}" e a nossa equipe já está analisando.`,
-    })
+    const suggestion = await ticketService.suggestReplyFor(req.user, req.params.id)
+    res.json({ suggestion })
   }),
 )
 
-export default router
+return router
+}
