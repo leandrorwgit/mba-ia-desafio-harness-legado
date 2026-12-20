@@ -7,7 +7,7 @@ export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['api/src/**/*.ts', 'web/src/**/*.ts', 'web/src/**/*.tsx'],
+    files: ['api/src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}', 'web/src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
     languageOptions: {
       globals: { ...globals.node, ...globals.browser },
     },
